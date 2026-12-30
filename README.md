@@ -49,6 +49,19 @@ install -m 755 tc /usr/local/bin/tc   # or any folder on PATH
 > If `blood` picks up Termux's Android-targeting `clang` from `PATH`, point
 > it at the Fedora one: `export BLOOD_CC=/usr/bin/clang`.
 
+## Install a prebuilt binary (no toolchain needed)
+
+CI builds `tc` for Linux x86_64 and arm64 on every tagged release. Inside the
+Fedora proot-distro:
+
+```sh
+curl -sL https://github.com/farhajmaaz-eng/termucode/releases/latest/download/tc-linux-arm64 -o tc
+install -m 755 tc /usr/local/bin/tc
+tc --version
+```
+
+(x86_64 machines: use `tc-linux-x86_64` instead.)
+
 ## Layout
 
 | File               | What it holds                                    |
