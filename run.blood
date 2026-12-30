@@ -1,0 +1,91 @@
+namespace termucode
+
+/// Run `file` with the runner its extension selects; the child owns the terminal.
+pub fn run_file(file: str, user_args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, TcError } {
+    if !std.sys.Fs.exists(file)? {
+        fail .Missing { path: file.clone() }
+    }
+    if std.sys.Fs.stat(file)?.kind is .Dir {
+        fail .IsDir { path: file.clone() }
+    }
+    let ext = ext_of(file)
+    match ext {
+        "c" => run_compiled("cc", file, user_args, true)?,
+        "cpp" | "cc" | "cxx" => run_compiled("c++", file, user_args, true)?,
+        "rs" => run_compiled("rustc", file, user_args, false)?,
+        _ => {
+            let .Some(r) = runner_of(ext) else {
+                fail .NoRunner { ext: ext.clone() }
+            }
+            run_child(r.prog, r.pre, r.sep, file, user_args)?
+        }
+    }
+}
+
+/// Start `prog` with fixed leading args, the file, and the user's arguments.
+fn run_child(prog: str, pre: Vec<str>, sep: bool, file: str, user_args: Vec<str>) -> u8 needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(prog)
+    for p in pre {
+        cmd.args.push(p.clone())
+    }
+    cmd.args.push(file.clone())
+    if sep {
+        cmd.args.push("--")
+    }
+    for a in user_args {
+        cmd.args.push(a.clone())
+    }
+    wait_on(inherit(cmd))?
+}
+
+/// Compile `file` with `compiler` to a temporary binary, then run it once.
+fn run_compiled(compiler: str, file: str, user_args: Vec<str>, math: bool) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError } {
+    let out = temp_path()
+    defer std.sys.Fs.remove_tree(out)?
+    let cc = std.sys.command(compiler)
+    cc.args.push(file.clone())
+    cc.args.push("-o")
+    cc.args.push(out.clone())
+    if math {
+        cc.args.push("-lm")
+    }
+    let code = wait_on(inherit(move cc))?
+    if code != 0 {
+        return code
+    }
+    let bin = std.sys.command(out)
+    for a in user_args {
+        bin.args.push(a.clone())
+    }
+    wait_on(inherit(move bin))?
+}
+
+fn wait_on(cmd: std.sys.Command) -> u8 needs { std.sys.Process } fails { std.sys.IoError } {
+    let out = try { std.sys.Process.run(cmd)? } catch {
+        std.sys.Nonzero { output } => output,
+        _ => ?,
+    }
+    exit_code_of(out.status)
+}
+
+fn inherit(move cmd: std.sys.Command) -> std.sys.Command {
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    cmd
+}
+
+/// A unique scratch path for a compiled binary, under `$TMPDIR` or `/tmp`.
+fn temp_path() -> str needs { std.sys.Env, std.sys.Fs } {
+    let tmp = std.sys.Env.var("TMPDIR") ?? "/tmp"
+    let (pid, nonce) = std.sys.Fs.temp_seed("tc")
+    let ns = std.perf.now_ns()
+    "$tmp/tc-$pid-$nonce-$ns"
+}
+
+fn exit_code_of(status: std.sys.Exit) -> u8 {
+    match status {
+        .Code { code } => code,
+        .Signal { number } => (128u64 + number.to_u64()).to_u8(),
+        .Unknown => 1,
+    }
+}

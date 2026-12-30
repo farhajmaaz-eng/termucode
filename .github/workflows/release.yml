@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            triple: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            triple: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      BLOOD_VERSION: v0.0.28
+      BLOOD_CC: clang
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Install Blood
+        run: |
+          curl -sL "https://github.com/anomalyco/blood/releases/download/${BLOOD_VERSION}/blood-${BLOOD_VERSION#v}-${{ matrix.triple }}.tar.gz" -o blood.tar.gz
+          mkdir -p "$HOME/.blood-bin" && tar -xzf blood.tar.gz -C "$HOME/.blood-bin"
+          echo "$HOME/.blood-bin" >> "$GITHUB_PATH"
+
+      - name: Check and test
+        run: |
+          blood check --all-errors
+          blood test
+
+      - name: Build
+        run: blood build termucode.main -o tc
+
+      - name: Smoke test
+        run: |
+          ./tc --version
+          echo 'print("ok")' > smoke.py
+          ./tc run smoke.py | grep -q ok
+          ./tc new smoke.sh > /dev/null && ./tc run smoke.sh | grep -q hello
+
+      - name: Stage binary
+        run: cp tc tc-${{ matrix.triple }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tc-${{ matrix.triple }}
+          path: tc-${{ matrix.triple }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Checksums
+        run: sha256sum tc-* > SHA256SUMS.txt
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            tc-linux-x86_64
+            tc-linux-arm64
+            SHA256SUMS.txt
+          generate_release_notes: true

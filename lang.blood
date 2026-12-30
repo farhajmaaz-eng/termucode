@@ -1,0 +1,128 @@
+namespace termucode
+
+/// The runner for a source file: the program to start, fixed leading
+/// arguments for it, and whether a `--` separator goes between the file and
+/// the user's own arguments.
+pub struct Runner {
+    pub prog: str
+    pub pre: Vec<str>
+    pub sep: bool = false
+}
+
+/// What program runs a file of this extension, if any.
+pub fn runner_of(ext: str) -> Option<Runner> {
+    match ext {
+        "py" => .Some(Runner { prog: "python3", pre: [] }),
+        "sh" | "bash" => .Some(Runner { prog: "bash", pre: [] }),
+        "js" | "mjs" | "cjs" => .Some(Runner { prog: "node", pre: [] }),
+        "lua" => .Some(Runner { prog: "lua", pre: [] }),
+        "rb" => .Some(Runner { prog: "ruby", pre: [] }),
+        "pl" => .Some(Runner { prog: "perl", pre: [] }),
+        "php" => .Some(Runner { prog: "php", pre: [] }),
+        "go" => .Some(Runner { prog: "go", pre: ["run"] }),
+        "blood" => .Some(Runner { prog: "blood", pre: ["run"], sep: true }),
+        _ => .None,
+    }
+}
+
+/// A starter template for a new file of this extension; "" means an empty file.
+pub fn template_for(path: str, ext: str) -> str {
+    match ext {
+        "py" => PY_TEMPLATE,
+        "sh" | "bash" => SH_TEMPLATE,
+        "js" | "mjs" | "cjs" => JS_TEMPLATE,
+        "c" => C_TEMPLATE,
+        "cpp" | "cc" | "cxx" => CPP_TEMPLATE,
+        "rs" => RS_TEMPLATE,
+        "go" => GO_TEMPLATE,
+        "blood" => BLOOD_TEMPLATE,
+        "html" | "htm" => HTML_TEMPLATE,
+        "md" => md_template(path),
+        _ => "",
+    }
+}
+
+fn md_template(path: str) -> str {
+    let s = "# "
+    s.push(stem_of(path))
+    s.push("\n\nNotes.\n")
+    s
+}
+
+priv const PY_TEMPLATE: str = r#"#!/usr/bin/env python3
+
+
+def main() -> None:
+    print("hello from termucode")
+
+
+if __name__ == "__main__":
+    main()
+"#
+
+priv const SH_TEMPLATE: str = r#"#!/usr/bin/env bash
+set -euo pipefail
+
+main() {
+    echo "hello from termucode"
+}
+
+main "$@"
+"#
+
+priv const JS_TEMPLATE: str = r#"#!/usr/bin/env node
+
+console.log("hello from termucode");
+"#
+
+priv const C_TEMPLATE: str = r#"#include <stdio.h>
+
+int main(void) {
+    printf("hello from termucode\n");
+    return 0;
+}
+"#
+
+priv const CPP_TEMPLATE: str = r#"#include <iostream>
+
+int main() {
+    std::cout << "hello from termucode\n";
+    return 0;
+}
+"#
+
+priv const RS_TEMPLATE: str = r#"fn main() {
+    println!("hello from termucode");
+}
+"#
+
+priv const GO_TEMPLATE: str = r#"package main
+
+import "fmt"
+
+func main() {
+    fmt.Println("hello from termucode")
+}
+"#
+
+priv const BLOOD_TEMPLATE: str = r#"namespace hello
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        std.sys.Stdio.write_out("hello from termucode\n")?
+    }
+}
+"#
+
+priv const HTML_TEMPLATE: str = r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>page</title>
+</head>
+<body>
+  <h1>hello from termucode</h1>
+</body>
+</html>
+"#

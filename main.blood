@@ -1,0 +1,159 @@
+namespace termucode
+
+/// TermuCode — a minimal coding CLI for Fedora proot-distro on Termux.
+@derive(cli.Command)
+@cli.Command(version: "TermuCode 0.1.0")
+pub enum Tc {
+    /// Scaffold a new project directory.
+    @cli.Command(help: "Scaffold a new project directory")
+    Init {
+        @cli.Command(positional: true, help: "Project directory to create")
+        name: str,
+    },
+    /// Create a new source file with a starter template.
+    @cli.Command(help: "Create a new source file with a starter template")
+    New {
+        @cli.Command(positional: true, help: "File to create, e.g. src/main.py")
+        path: str,
+    },
+    /// Run a source file with its language runner.
+    @cli.Command(help: "Run a source file with its language runner")
+    Run {
+        @cli.Command(positional: true, help: "File to run")
+        file: str,
+        @cli.Command(positional: true, trailing_var_arg: true, help: "Arguments passed to the program")
+        args: Vec<str>,
+    },
+    /// List a directory: folders first, then files.
+    @cli.Command(help: "List a directory: folders first, then files")
+    Ls {
+        @cli.Command(positional: true, default: ".", help: "Directory to list")
+        path: str,
+    },
+    /// Show the help text.
+    @cli.Command(root: true, help: "Show this help")
+    Help,
+}
+
+/// What TermuCode refuses or cannot do.
+pub enum TcError {
+    /// `path` is already there.
+    Exists { path: str },
+    /// No file stands at `path`.
+    Missing { path: str },
+    /// A directory cannot be run.
+    IsDir { path: str },
+    /// No language runner is known for `ext`.
+    NoRunner { ext: str },
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process } {
+    let args = std.os.args()
+    try {
+        let cmd = cli.parse<Tc>(args)?
+        dispatch(cmd)?
+    } catch {
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln(io_text(kind, path))
+            1
+        }
+        TcError.Exists { path } => {
+            std.sys.Stdio.eprintln("tc: '$path' already exists — nothing was written")
+            1
+        }
+        TcError.Missing { path } => {
+            std.sys.Stdio.eprintln("tc: no file at '$path'")
+            1
+        }
+        TcError.IsDir { path } => {
+            std.sys.Stdio.eprintln("tc: '$path' is a directory")
+            1
+        }
+        TcError.NoRunner { ext } => {
+            std.sys.Stdio.eprintln("tc: don't know how to run '.$ext' files — tc run knows: py sh bash js mjs lua rb pl php go blood c cpp rs")
+            1
+        }
+        u => cli.report(u),
+    }
+}
+
+fn dispatch(cmd: Tc) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Env } fails { std.sys.IoError, TcError } {
+    match cmd {
+        .Init { name } => {
+            std.sys.Stdio.write_out(init(name)?)?
+            0
+        }
+        .New { path } => {
+            std.sys.Stdio.write_out(new_file(path)?)?
+            0
+        }
+        .Run { file, args } => run_file(file, args)?,
+        .Ls { path } => {
+            std.sys.Stdio.write_out(ls_dir(path)?)?
+            0
+        }
+        .Help => {
+            std.sys.Stdio.write_out(help_text())?
+            0
+        }
+    }
+}
+
+fn help_text() -> str {
+    let s = "TermuCode 0.1.0 — a minimal coding CLI for Termux + Fedora proot-distro\n\n"
+    s.push("  tc init <name>      scaffold a project (README.md, .gitignore)\n")
+    s.push("  tc new <file>       create a file with a starter template\n")
+    s.push("  tc run <file> ...   run a file with its language runner\n")
+    s.push("  tc ls [dir]         list a directory: folders first, then files\n\n")
+    s.push("  tc --help           full usage\n")
+    s.push("  tc --version        version\n\n")
+    s.push("templates: py sh js c cpp rs go blood html md\n")
+    s
+}
+
+fn io_text(kind: std.sys.IoKind, path: str) -> str {
+    let s = "tc: "
+    s.push(kind_text(kind))
+    s.push(": ")
+    s.push(path)
+    if kind is .NotFound {
+        s.push(pkg_hint(path))
+    }
+    s
+}
+
+fn kind_text(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "not found",
+        .Denied => "permission denied",
+        .Exists => "already exists",
+        .NotDir => "not a directory",
+        .IsDir => "is a directory",
+        .Invalid => "invalid argument",
+        .Other { code } => "io error $code",
+        .NotEmpty => "directory not empty",
+        .TimedOut => "timed out",
+        .BrokenPipe => "broken pipe",
+        .UnexpectedEof => "unexpected end of file",
+        .WouldBlock => "would block",
+        .NotPermitted => "operation not permitted",
+    }
+}
+
+/// The Fedora package that provides a missing runner, if any.
+fn pkg_hint(prog: str) -> str {
+    match prog {
+        "python3" => " (try: dnf install python3)",
+        "bash" => " (try: dnf install bash)",
+        "node" => " (try: dnf install nodejs)",
+        "lua" => " (try: dnf install lua)",
+        "ruby" => " (try: dnf install ruby)",
+        "perl" => " (try: dnf install perl)",
+        "php" => " (try: dnf install php-cli)",
+        "go" => " (try: dnf install golang)",
+        "cc" | "c++" => " (try: dnf install gcc gcc-c++)",
+        "rustc" => " (try: dnf install rust)",
+        "blood" => " (get it from github.com/anomalyco/blood)",
+        _ => "",
+    }
+}

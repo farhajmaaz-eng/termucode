@@ -1,0 +1,61 @@
+namespace termucode
+
+test "extension is lowercased and taken from the basename" {
+    assert ext_of("Main.PY") == "py"
+    assert ext_of("src/app.RS") == "rs"
+    assert ext_of("Makefile") == ""
+    assert ext_of(".gitignore") == ""
+    assert ext_of("notes.md") == "md"
+    assert ext_of("a.b/notes.md") == "md"
+}
+
+test "runner table" {
+    let r = runner_of("py") ?? Runner { prog: "", pre: [] }
+    assert r.prog == "python3"
+    assert runner_of("nope").is_none()
+}
+
+test "templates cover every runner" {
+    for ext in ["py", "sh", "js", "c", "cpp", "rs", "go", "blood", "html", "md"] {
+        assert template_for("x.$ext", ext) != ""
+    }
+    assert template_for("x.weird", "weird") == ""
+    assert template_for("notes.md", "md").starts_with("# notes")
+}
+
+test "exit codes" {
+    assert exit_code_of(.Code { code: 3 }) == 3
+    assert exit_code_of(.Signal { number: 2 }) == 130
+    assert exit_code_of(.Unknown) == 1
+}
+
+test "init scaffolds, refuses to clobber" {
+    provide { std.sys.MemFs } {
+        let out = init("proj")?
+        assert out.contains("README.md")
+        assert std.sys.Fs.read_text("proj/README.md")?.starts_with("# proj")
+        assert std.sys.Fs.exists("proj/.gitignore")?
+        let again = try { init("proj")? } catch {
+            TcError.Exists { path } => path,
+            _ => ?,
+        }
+        assert again.contains("README.md")
+    }
+}
+
+test "new makes parents and templates, ls sorts folders first" {
+    provide { std.sys.MemFs } {
+        let _ = init("proj")?
+        let made = new_file("proj/src/main.py")?
+        assert made.contains("main.py")
+        assert std.sys.Fs.read_text("proj/src/main.py")?.starts_with("#!/usr/bin/env python3")
+        let listing = ls_dir("proj")?
+        assert listing.starts_with("src/")
+        assert listing.contains("README.md")
+        let again = try { new_file("proj/src/main.py")? } catch {
+            TcError.Exists { path } => path,
+            _ => ?,
+        }
+        assert again.contains("main.py")
+    }
+}

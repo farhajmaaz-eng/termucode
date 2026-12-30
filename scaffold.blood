@@ -1,0 +1,73 @@
+namespace termucode
+
+/// Scaffold `name`: a folder holding a README and a .gitignore.
+pub fn init(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, TcError } {
+    std.sys.Fs.make_dir_all(name)?
+    let readme = std.path.join(name, "README.md")
+    if std.sys.Fs.exists(readme)? {
+        fail .Exists { path: readme }
+    }
+    std.sys.write_text(readme, readme_text(name))?
+    std.sys.write_text(std.path.join(name, ".gitignore"), GITIGNORE)?
+    let out = "created $name/\n"
+    out.push("  README.md\n  .gitignore\n")
+    out
+}
+
+/// Create `path` (making parent folders) filled with a starter template.
+pub fn new_file(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, TcError } {
+    if std.sys.Fs.exists(path)? {
+        fail .Exists { path: path.clone() }
+    }
+    let parent = parent_or_dot(path)
+    std.sys.Fs.make_dir_all(parent)?
+    std.sys.write_text(path, template_for(path, ext_of(path)))?
+    "created $path\n"
+}
+
+/// List `dir`: folders first (each with a `/`), then files, each sorted.
+pub fn ls_dir(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list(dir)?
+    let dirs: Vec<str> = []
+    let files: Vec<str> = []
+    for e in entries {
+        if e.kind is .Dir {
+            dirs.push("${e.name}/")
+        } else {
+            files.push("${e.name}")
+        }
+    }
+    dirs.sort()
+    files.sort()
+    let out = ""
+    for d in dirs {
+        out.push("$d\n")
+    }
+    for f in files {
+        out.push("$f\n")
+    }
+    out
+}
+
+fn readme_text(name: str) -> str {
+    "# $name\n\nCreated with TermuCode (`tc init`).\n"
+}
+
+priv const GITIGNORE: str = r#"# build artifacts
+*.o
+*.out
+*.a
+*.so
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# rust
+target/
+
+# editors and OS
+.DS_Store
+*.swp
+"#

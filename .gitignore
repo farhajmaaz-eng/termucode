@@ -1,0 +1,8 @@
+# build output
+/tc
+*.o
+*.out
+
+# blood working files
+blood-jobserver-*/
+blood-publish-*/

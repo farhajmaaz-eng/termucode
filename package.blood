@@ -1,0 +1,5 @@
+Package {
+    name: "termucode"
+    version: "0.1.0"
+    entry: "termucode.main"
+}

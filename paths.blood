@@ -1,0 +1,52 @@
+namespace termucode
+
+/// The lowercase extension of `path` ("" when it has none).
+pub fn ext_of(path: str) -> str {
+    let base = basename_of(path)
+    match try base.find_from(".", 1) {
+        .Ok(i) => ascii_lower(base[i + 1..]),
+        .Err(_) => "",
+    }
+}
+
+/// The basename of `path` without its extension ("" stays "").
+pub fn stem_of(path: str) -> str {
+    let base = basename_of(path)
+    match try base.find_from(".", 1) {
+        .Ok(i) => base[0..i].clone(),
+        .Err(_) => base.clone(),
+    }
+}
+
+/// Everything after the last `/` in `path`.
+fn basename_of(path: str) -> str {
+    match try std.text.rfind(path, "/") {
+        .Ok(i) => path[i + 1..].clone(),
+        .Err(_) => path.clone(),
+    }
+}
+
+/// The folder part of `path`, or "." for a bare name.
+fn parent_or_dot(path: str) -> str {
+    match try std.path.parent(path) {
+        .Ok(p) => p,
+        .Err(_) => ".",
+    }
+}
+
+/// Lowercases ASCII letters; "" for text with any non-ASCII byte.
+fn ascii_lower(s: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b > 127 {
+            return ""
+        }
+        if b >= 65 && b <= 90 {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out
+}
